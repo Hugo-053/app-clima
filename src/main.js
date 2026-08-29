@@ -1,7 +1,11 @@
+// =====================================================
+// CONFIGURACIÓN DE LA API Y ACCESO AL DOM
+// =====================================================
 const API_KEY = '835712a20e9cce250ec85541c925dfc2';
 const BASE_URL = 'https://api.openweathermap.org/data/2.5/weather';
 const FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
 
+// Elementos principales del formulario y del panel del clima
 const cityInput = document.getElementById('city-input');
 const searchBtn = document.getElementById('search-btn');
 const messageDiv = document.getElementById('message');
@@ -10,6 +14,7 @@ const historyList = document.getElementById('history-list');
 const forecastList = document.getElementById('forecast-list');
 const forecastPanel = document.querySelector('.forecast-panel');
 
+// Elementos que muestran la información meteorológica actual
 const cityNameEl = document.getElementById('city-name');
 const countryEl = document.getElementById('country');
 const weatherIconEl = document.getElementById('weather-icon');
@@ -21,22 +26,35 @@ const feelsLikeEl = document.getElementById('feels-like');
 const pressureEl = document.getElementById('pressure');
 const tempMaxEl = document.getElementById('temp-max');
 const tempMinEl = document.getElementById('temp-min');
+const chartMaxValueEl = document.getElementById('chart-max-value');
+const chartMinValueEl = document.getElementById('chart-min-value');
+const chartMaxBarEl = document.getElementById('chart-max-bar');
+const chartMinBarEl = document.getElementById('chart-min-bar');
 const sunriseEl = document.getElementById('sunrise');
 const sunsetEl = document.getElementById('sunset');
 
+// Historial de búsquedas guardado en localStorage
 let history = JSON.parse(localStorage.getItem('weatherHistory')) || [];
 
+// =====================================================
+// FUNCIONES GENERALES DE UI Y TEMAS
+// =====================================================
 function toggleForecastPanel(show) {
+  // Muestra u oculta el panel de previsión por horas
   if (!forecastPanel) return;
   forecastPanel.classList.toggle('hidden', !show);
 }
 
 function applyThemeByWeather(iconCode) {
+  // Cambia el fondo según si la condición es de día o de noche
   const isNight = iconCode && iconCode.endsWith('n');
   document.body.classList.toggle('theme-night', isNight);
   document.body.classList.toggle('theme-day', !isNight);
 }
 
+// =====================================================
+// PETICIONES A LA API DEL CLIMA
+// =====================================================
 async function getWeather(city) {
   try {
     messageDiv.textContent = 'Buscando el clima...';
@@ -80,10 +98,14 @@ async function getWeather(city) {
   }
 }
 
+// =====================================================
+// ACTUALIZACIÓN DE LA INTERFAZ CON LOS DATOS RECIBIDOS
+// =====================================================
 function updateUI(data, forecastData) {
   const { name, sys, main, weather, wind } = data;
   const timezone = forecastData?.city?.timezone ?? 0;
 
+  // Rellenamos la cabecera y los datos principales del clima actual
   cityNameEl.textContent = name;
   countryEl.textContent = sys.country;
   weatherIconEl.textContent = getEmoji(weather[0].icon);
@@ -95,14 +117,34 @@ function updateUI(data, forecastData) {
   pressureEl.textContent = `${main.pressure} hPa`;
   tempMaxEl.textContent = `${Math.round(main.temp_max ?? main.temp)}°C`;
   tempMinEl.textContent = `${Math.round(main.temp_min ?? main.temp)}°C`;
+  renderDailyTempChart(main.temp_max ?? main.temp, main.temp_min ?? main.temp);
   sunriseEl.textContent = formatHour(sys.sunrise, timezone);
   sunsetEl.textContent = formatHour(sys.sunset, timezone);
 
+  // Aplicamos el estilo visual según el icono del clima
   applyThemeByWeather(weather[0].icon);
   renderForecast(forecastData);
 }
 
+function renderDailyTempChart(maxTemp, minTemp) {
+  // Calcula la longitud relativa de las barras para máximo y mínimo del día
+  const safeMax = Number.isFinite(maxTemp) ? maxTemp : 25;
+  const safeMin = Number.isFinite(minTemp) ? minTemp : 15;
+  const minScale = Math.min(safeMin, safeMax) - 5;
+  const maxScale = Math.max(safeMin, safeMax) + 5;
+  const totalRange = Math.max(maxScale - minScale, 1);
+
+  const maxPercent = ((safeMax - minScale) / totalRange) * 100;
+  const minPercent = ((safeMin - minScale) / totalRange) * 100;
+
+  chartMaxValueEl.textContent = `${Math.round(safeMax)}°C`;
+  chartMinValueEl.textContent = `${Math.round(safeMin)}°C`;
+  chartMaxBarEl.style.width = `${Math.max(12, Math.min(100, maxPercent))}%`;
+  chartMinBarEl.style.width = `${Math.max(12, Math.min(100, minPercent))}%`;
+}
+
 function formatHour(timestamp, timezone) {
+  // Convierte la hora Unix a la hora local de la ciudad
   const cityDate = new Date((timestamp + timezone) * 1000);
 
   return new Intl.DateTimeFormat('es-ES', {
@@ -112,6 +154,9 @@ function formatHour(timestamp, timezone) {
   }).format(cityDate);
 }
 
+// =====================================================
+// PREVISIÓN POR HORAS
+// =====================================================
 function renderForecast(forecastData) {
   if (!forecastData || !forecastData.list || forecastData.list.length === 0) {
     forecastList.innerHTML = '';
@@ -120,44 +165,35 @@ function renderForecast(forecastData) {
   }
 
   const timezone = forecastData.city?.timezone ?? 0;
-  const groupedDays = new Map();
+  const nowUnix = Math.floor(Date.now() / 1000);
 
-  forecastData.list.forEach((item) => {
-    const cityDate = new Date((item.dt + timezone) * 1000);
-    const dateKey = cityDate.toISOString().slice(0, 10);
+  const hourlyForecast = forecastData.list
+    .filter((item) => item.dt >= nowUnix)
+    .slice(0, 12)
+    .map((item) => {
+      const cityDate = new Date((item.dt + timezone) * 1000);
+      return {
+        time: new Intl.DateTimeFormat('es-ES', {
+          hour: 'numeric',
+          timeZone: 'UTC'
+        }).format(cityDate),
+        icon: getEmoji(item.weather[0].icon),
+        description: item.weather[0].description,
+        temp: Math.round(item.main.temp)
+      };
+    });
 
-    if (!groupedDays.has(dateKey)) {
-      groupedDays.set(dateKey, []);
-    }
+  if (hourlyForecast.length === 0) {
+    forecastList.innerHTML = '';
+    toggleForecastPanel(false);
+    return;
+  }
 
-    groupedDays.get(dateKey).push(item);
-  });
-
-  const dailyForecast = [...groupedDays.values()].slice(0, 7).map((items) => {
-    const temps = items.map((item) => item.main.temp);
-    const firstItem = items[0];
-    const cityDate = new Date((firstItem.dt + timezone) * 1000);
-
-    return {
-      label: new Intl.DateTimeFormat('es-ES', {
-        weekday: 'short',
-        timeZone: 'UTC'
-      }).format(cityDate),
-      icon: getEmoji(firstItem.weather[0].icon),
-      description: firstItem.weather[0].description,
-      max: Math.round(Math.max(...temps)),
-      min: Math.round(Math.min(...temps))
-    };
-  });
-
-  forecastList.innerHTML = dailyForecast.map((day) => `
-    <li class="forecast-item">
-      <span class="forecast-day">${day.label}</span>
-      <span class="forecast-icon" aria-label="${day.description}">${day.icon}</span>
-      <div class="forecast-temp">
-        <strong>${day.max}°</strong>
-        <span>${day.min}°</span>
-      </div>
+  forecastList.innerHTML = hourlyForecast.map((hour) => `
+    <li class="forecast-item hourly-item">
+      <span class="forecast-day">${hour.time}</span>
+      <span class="forecast-icon" aria-label="${hour.description}">${hour.icon}</span>
+      <strong class="hourly-temp">${hour.temp}°</strong>
     </li>
   `).join('');
 
@@ -165,6 +201,7 @@ function renderForecast(forecastData) {
 }
 
 function getEmoji(iconCode) {
+  // Mapea los códigos del icono de OpenWeather con emojis legibles
   const emojis = {
     '01d': '☀️', '01n': '🌙',
     '02d': '⛅', '02n': '☁️',
@@ -180,6 +217,9 @@ function getEmoji(iconCode) {
   return emojis[iconCode] || '🌡️';
 }
 
+// =====================================================
+// HISTORIAL DE BÚSQUEDAS
+// =====================================================
 function addToHistory(city) {
   const formatted = city.trim().toLowerCase().replace(/\b\w/g, (l) => l.toUpperCase());
 
@@ -192,6 +232,7 @@ function addToHistory(city) {
 }
 
 function renderHistory() {
+  // Genera la lista de ciudades buscadas recientemente
   historyList.innerHTML = '';
   history.forEach((city) => {
     const li = document.createElement('li');
@@ -204,6 +245,9 @@ function renderHistory() {
   });
 }
 
+// =====================================================
+// EVENTOS DE BÚSQUEDA Y ENTRADA
+// =====================================================
 searchBtn.addEventListener('click', () => {
   const city = cityInput.value.trim();
   if (city) {
@@ -215,11 +259,15 @@ searchBtn.addEventListener('click', () => {
 });
 
 cityInput.addEventListener('keypress', (e) => {
+  // Permite buscar al pulsar Enter en el campo de texto
   if (e.key === 'Enter') {
     searchBtn.click();
   }
 });
 
+// =====================================================
+// INICIALIZACIÓN AL CARGAR LA PÁGINA
+// =====================================================
 renderHistory();
 toggleForecastPanel(false);
 document.body.classList.add('theme-day');
@@ -229,7 +277,7 @@ if (history.length > 0) {
   getWeather(history[0]);
 }
 
-// 🌍 Geolocalización automática
+// Geolocalización automática para detectar la ciudad del usuario
 function getLocationWeather() {
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(

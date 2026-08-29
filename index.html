@@ -53,6 +53,31 @@
             </div>
           </div>
 
+          <div class="temp-chart-panel">
+            <div class="section-title small-title">📈 Temperaturas del día</div>
+            <div class="temp-chart" aria-label="Temperaturas máximas y mínimas del día">
+              <div class="chart-row">
+                <div class="chart-labels">
+                  <span>Máxima</span>
+                  <strong id="chart-max-value">--°C</strong>
+                </div>
+                <div class="chart-track">
+                  <span id="chart-max-bar" class="chart-bar max-bar"></span>
+                </div>
+              </div>
+
+              <div class="chart-row">
+                <div class="chart-labels">
+                  <span>Mínima</span>
+                  <strong id="chart-min-value">--°C</strong>
+                </div>
+                <div class="chart-track">
+                  <span id="chart-min-bar" class="chart-bar min-bar"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="weather-details">
             <div>
               <span>💧 Humedad</span>
@@ -85,7 +110,7 @@
         </section>
 
         <aside class="forecast-panel" aria-live="polite">
-          <div class="section-title">📅 Previsión de la semana</div>
+          <div class="section-title">� Pronóstico por horas</div>
           <ul id="forecast-list" class="forecast-list"></ul>
         </aside>
       </div>
